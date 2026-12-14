@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CipherVault — Cryptographic Workbench</title>
+  <style>
+    :root {
+      --bg-base: #0b0f17;
+      --bg-panel: #111827;
+      --bg-input: #090d14;
+      --border: #1f2937;
+      --border-focus: #10b981;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --accent-dim: rgba(16, 185, 129, 0.12);
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+      --danger: #ef4444;
+      --danger-dim: rgba(239, 68, 68, 0.12);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Header */
+    header {
+      background-color: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0.9rem 1.75rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand-badge {
+      background: var(--accent-dim);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      letter-spacing: 0.05em;
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .status-pill {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      background-color: var(--accent);
+      border-radius: 50%;
+    }
+
+    .logout-link {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.85rem;
+      border: 1px solid var(--border);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .logout-link:hover {
+      color: var(--text-primary);
+      border-color: var(--text-secondary);
+    }
+
+    /* Main Workbench Layout */
+    .workbench {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      flex: 1;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Sidebar Cipher Selector */
+    aside {
+      background-color: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .category-label {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 0.45rem;
+      padding-left: 0.5rem;
+    }
+
+    .cipher-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .cipher-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      text-align: left;
+      padding: 0.6rem 0.75rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.15s ease;
+    }
+
+    .cipher-btn:hover {
+      background-color: rgba(255, 255, 255, 0.03);
+      color: var(--text-primary);
+    }
+
+    .cipher-btn.active {
+      background-color: var(--accent-dim);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .cipher-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      opacity: 0.75;
+    }
+
+    /* Workspace Panel */
+    main {
+      padding: 1.75rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .cipher-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1rem;
+      gap: 1rem;
+    }
+
+    .cipher-header h2 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-bottom: 0.25rem;
+    }
+
+    .cipher-header p {
+      color: var(--text-secondary);
+      font-size: 0.88rem;
+    }
+
+    .preset-btn {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 0.45rem 0.8rem;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Key Configuration Bar */
+    .key-section {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      align-items: end;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .field-group label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .field-hint {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    input[type="text"], textarea {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      padding: 0.65rem 0.85rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input[type="text"]:focus, textarea:focus {
+      border-color: var(--border-focus);
+    }
+
+    input[type="text"]:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* I/O Grid */
+    .io-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+      flex: 1;
+    }
+
+    .io-card {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .io-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .io-toolbar span {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .mini-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mini-btn:hover {
+      border-color: var(--text-secondary);
+      color: var(--text-primary);
+    }
+
+    .mini-btn.copied {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    textarea {
+      width: 100%;
+      flex: 1;
+      min-height: 210px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    textarea[readonly] {
+      color: var(--accent);
+    }
+
+    /* Action Bar */
+    .action-bar {
+      display: flex;
+      gap: 0.85rem;
+      align-items: center;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #052e16;
+      border: none;
+      font-weight: 700;
+      font-size: 0.92rem;
+      padding: 0.7rem 1.5rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background-color: var(--bg-panel);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 0.92rem;
+      padding: 0.7rem 1.5rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Error Banner */
+    .error-banner {
+      display: none;
+      background-color: var(--danger-dim);
+      border: 1px solid var(--danger);
+      color: #fca5a5;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      padding: 0.75rem 1rem;
+      border-radius: 6px;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+
+    @media (max-width: 900px) {
+      .workbench {
+        grid-template-columns: 1fr;
+      }
+      aside {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .io-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <span class="brand-badge">CV//7</span>
+      <h1>CipherVault Workbench</h1>
+    </div>
+    <div class="header-actions">
+      <div class="status-pill">
+        <span class="status-dot"></span>
+        <span>ENGINE ONLINE</span>
+      </div>
+      <a href="/logout" class="logout-link">Sign Out</a>
+    </div>
+  </header>
+
+  <div class="workbench">
+    <aside>
+      <div>
+        <div class="category-label">Classical Substitution</div>
+        <div class="cipher-list">
+          <button class="cipher-btn active" data-cipher="CAESAR">
+            <span>Caesar Cipher</span>
+            <span class="cipher-tag">SHIFT</span>
+          </button>
+          <button class="cipher-btn" data-cipher="VIGENERE">
+            <span>Vigenère Cipher</span>
+            <span class="cipher-tag">POLY</span>
+          </button>
+          <button class="cipher-btn" data-cipher="PLAYFAIR">
+            <span>Playfair Cipher</span>
+            <span class="cipher-tag">5×5</span>
+          </button>
+          <button class="cipher-btn" data-cipher="ATBASH">
+            <span>Atbash Cipher</span>
+            <span class="cipher-tag">MIRROR</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="category-label">Matrix Algebra</div>
+        <div class="cipher-list">
+          <button class="cipher-btn" data-cipher="HILL">
+            <span>Hill Cipher</span>
+            <span class="cipher-tag">MOD 26</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="category-label">Transposition</div>
+        <div class="cipher-list">
+          <button class="cipher-btn" data-cipher="RAIL_FENCE">
+            <span>Rail Fence</span>
+            <span class="cipher-tag">ZIGZAG</span>
+          </button>
+          <button class="cipher-btn" data-cipher="DOUBLE_COLUMNAR">
+            <span>Double Columnar</span>
+            <span class="cipher-tag">2-PASS</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="cipher-header">
+        <div>
+          <h2 id="cipher-title">Caesar Cipher</h2>
+          <p id="cipher-desc">Shifts each letter by a fixed integer offset modulo 26. Preserves case and punctuation.</p>
+        </div>
+        <button type="button" class="preset-btn" id="load-preset-btn">Load Demo Example</button>
+      </div>
+
+      <div class="error-banner" id="error-banner"></div>
+
+      <div class="key-section" id="key-section">
+        <div class="field-group" id="primary-key-group">
+          <label for="primary-key">
+            <span id="primary-key-label">Shift Key</span>
+            <span class="field-hint" id="primary-key-hint">Integer (e.g., 3)</span>
+          </label>
+          <input type="text" id="primary-key" placeholder="3" />
+        </div>
+
+        <div class="field-group" id="secondary-key-group" style="display: none;">
+          <label for="secondary-key">
+            <span>Second Keyword</span>
+            <span class="field-hint">Optional (defaults to 1st key)</span>
+          </label>
+          <input type="text" id="secondary-key" placeholder="STRIPE" />
+        </div>
+      </div>
+
+      <div class="io-grid">
+        <div class="io-card">
+          <div class="io-toolbar">
+            <span>Input Text</span>
+            <button type="button" class="mini-btn" id="clear-btn">Clear</button>
+          </div>
+          <textarea id="input-text" placeholder="Enter plaintext or ciphertext here..."></textarea>
+        </div>
+
+        <div class="io-card">
+          <div class="io-toolbar">
+            <span>Output Result</span>
+            <div style="display: flex; gap: 0.4rem;">
+              <button type="button" class="mini-btn" id="swap-btn" title="Move output to input for quick decryption test">↑ Move to Input</button>
+              <button type="button" class="mini-btn" id="copy-btn">Copy</button>
+            </div>
+          </div>
+          <textarea id="output-text" readonly placeholder="Result will appear here..."></textarea>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" class="btn-primary" id="encrypt-btn">Encrypt →</button>
+        <button type="button" class="btn-secondary" id="decrypt-btn">← Decrypt</button>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const CIPHER_META = {
+      CAESAR: {
+        title: "Caesar Cipher",
+        desc: "Shifts each letter by a fixed integer offset modulo 26. Non-alphabetic characters pass through unchanged.",
+        needsKey: true,
+        keyLabel: "Numeric Shift",
+        keyHint: "Integer (e.g., 3)",
+        keyPlaceholder: "3",
+        hasSecondary: false,
+        demo: { key: "3", text: "Attack at Dawn! Meet at Sector 7." }
+      },
+      VIGENERE: {
+        title: "Vigenère Cipher",
+        desc: "Polyalphabetic substitution using a repeating alphabetic keyword. Preserves case and punctuation.",
+        needsKey: true,
+        keyLabel: "Keyword",
+        keyHint: "Letters only (A-Z)",
+        keyPlaceholder: "LEMON",
+        hasSecondary: false,
+        demo: { key: "LEMON", text: "Attack at Dawn!" }
+      },
+      PLAYFAIR: {
+        title: "Playfair Cipher",
+        desc: "Digraph substitution on a 5×5 keyword square (I/J combined). Strips punctuation and pads duplicate pairs with X.",
+        needsKey: true,
+        keyLabel: "Keyword",
+        keyHint: "Letters only (A-Z)",
+        keyPlaceholder: "MONARCHY",
+        hasSecondary: false,
+        demo: { key: "MONARCHY", text: "HIDE THE GOLD IN THE TREE STUMP" }
+      },
+      ATBASH: {
+        title: "Atbash Cipher",
+        desc: "Monoalphabetic mirror substitution (A↔Z, B↔Y). Self-inverse; requires no key.",
+        needsKey: false,
+        keyLabel: "Key",
+        keyHint: "No key required",
+        keyPlaceholder: "None required",
+        hasSecondary: false,
+        demo: { key: "", text: "CipherVault Presentation 2026" }
+      },
+      HILL: {
+        title: "Hill Cipher",
+        desc: "Linear algebra block cipher multiplying letter vectors by an invertible 2×2 or 3×3 matrix modulo 26.",
+        needsKey: true,
+        keyLabel: "Invertible Key Matrix",
+        keyHint: "4 ints (2×2) or 9 ints (3×3), comma-separated",
+        keyPlaceholder: "3, 3, 2, 5",
+        hasSecondary: false,
+        demo: { key: "3, 3, 2, 5", text: "HELP" }
+      },
+      RAIL_FENCE: {
+        title: "Rail Fence Cipher",
+        desc: "Writes characters in a zigzag pattern across N rails and reads row by row. Preserves spaces and punctuation.",
+        needsKey: true,
+        keyLabel: "Number of Rails",
+        keyHint: "Integer ≥ 2",
+        keyPlaceholder: "3",
+        hasSecondary: false,
+        demo: { key: "3", text: "WE ARE DISCOVERED FLEE AT ONCE" }
+      },
+      DOUBLE_COLUMNAR: {
+        title: "Double Columnar Transposition",
+        desc: "Applies columnar grid transposition twice using alphabetical keyword column ordering.",
+        needsKey: true,
+        keyLabel: "Primary Keyword",
+        keyHint: "At least 2 letters",
+        keyPlaceholder: "ZEBRAS",
+        hasSecondary: true,
+        demo: { key: "ZEBRAS", secondaryKey: "STRIPE", text: "WE ARE DISCOVERED FLEE AT ONCE" }
+      }
+    };
+
+    let selectedCipher = "CAESAR";
+
+    const cipherButtons = document.querySelectorAll(".cipher-btn");
+    const titleEl = document.getElementById("cipher-title");
+    const descEl = document.getElementById("cipher-desc");
+    const primaryKeyInput = document.getElementById("primary-key");
+    const primaryKeyLabel = document.getElementById("primary-key-label");
+    const primaryKeyHint = document.getElementById("primary-key-hint");
+    const secondaryKeyGroup = document.getElementById("secondary-key-group");
+    const secondaryKeyInput = document.getElementById("secondary-key");
+    const inputText = document.getElementById("input-text");
+    const outputText = document.getElementById("output-text");
+    const errorBanner = document.getElementById("error-banner");
+
+    function selectCipher(cipherKey) {
+      selectedCipher = cipherKey;
+      const meta = CIPHER_META[cipherKey];
+
+      cipherButtons.forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.cipher === cipherKey);
+      });
+
+      titleEl.textContent = meta.title;
+      descEl.textContent = meta.desc;
+      primaryKeyLabel.textContent = meta.keyLabel;
+      primaryKeyHint.textContent = meta.keyHint;
+      primaryKeyInput.placeholder = meta.keyPlaceholder;
+      primaryKeyInput.disabled = !meta.needsKey;
+      if (!meta.needsKey) primaryKeyInput.value = "";
+
+      secondaryKeyGroup.style.display = meta.hasSecondary ? "flex" : "none";
+      secondaryKeyInput.value = "";
+      outputText.value = "";
+      hideError();
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add("visible");
+    }
+
+    function hideError() {
+      errorBanner.textContent = "";
+      errorBanner.classList.remove("visible");
+    }
+
+    async function runCipher(mode) {
+      hideError();
+      const payload = {
+        cipher: selectedCipher,
+        mode: mode,
+        text: inputText.value,
+        key: primaryKeyInput.value,
+        secondaryKey: secondaryKeyInput.value
+      };
+
+      try {
+        const res = await fetch("/api/cipher/process", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showError(data.errorMessage || "Validation error occurred.");
+          return;
+        }
+        outputText.value = data.result;
+      } catch (err) {
+        showError("Network or authentication error. Please refresh and ensure you are signed in.");
+      }
+    }
+
+    cipherButtons.forEach(btn => {
+      btn.addEventListener("click", () => selectCipher(btn.dataset.cipher));
+    });
+
+    document.getElementById("encrypt-btn").addEventListener("click", () => runCipher("ENCRYPT"));
+    document.getElementById("decrypt-btn").addEventListener("click", () => runCipher("DECRYPT"));
+
+    document.getElementById("load-preset-btn").addEventListener("click", () => {
+      const demo = CIPHER_META[selectedCipher].demo;
+      primaryKeyInput.value = demo.key || "";
+      if (demo.secondaryKey) secondaryKeyInput.value = demo.secondaryKey;
+      inputText.value = demo.text;
+      outputText.value = "";
+      hideError();
+    });
+
+    document.getElementById("clear-btn").addEventListener("click", () => {
+      inputText.value = "";
+      outputText.value = "";
+      hideError();
+    });
+
+    document.getElementById("swap-btn").addEventListener("click", () => {
+      if (!outputText.value) return;
+      inputText.value = outputText.value;
+      outputText.value = "";
+      hideError();
+    });
+
+    const copyBtn = document.getElementById("copy-btn");
+    copyBtn.addEventListener("click", async () => {
+      if (!outputText.value) return;
+      await navigator.clipboard.writeText(outputText.value);
+      copyBtn.textContent = "Copied!";
+      copyBtn.classList.add("copied");
+      setTimeout(() => {
+        copyBtn.textContent = "Copy";
+        copyBtn.classList.remove("copied");
+      }, 1500);
+    });
+
+    // Initialize default view
+    selectCipher("CAESAR");
+  </script>
+</body>
+</html>
