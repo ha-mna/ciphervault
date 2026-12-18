@@ -437,19 +437,19 @@
         <div class="category-label">Classical Substitution</div>
         <div class="cipher-list">
           <button class="cipher-btn active" data-cipher="CAESAR">
-            <span>Caesar Cipher</span>
-            <span class="cipher-tag">SHIFT</span>
+            <span>ROT13</span>
+            <span class="cipher-tag">SHIFT 13</span>
           </button>
           <button class="cipher-btn" data-cipher="VIGENERE">
             <span>Vigenère Cipher</span>
             <span class="cipher-tag">POLY</span>
           </button>
           <button class="cipher-btn" data-cipher="PLAYFAIR">
-            <span>Playfair Cipher</span>
+            <span>Standard Playfair</span>
             <span class="cipher-tag">5×5</span>
           </button>
           <button class="cipher-btn" data-cipher="ATBASH">
-            <span>Atbash Cipher</span>
+            <span>Standard Atbash Cipher</span>
             <span class="cipher-tag">MIRROR</span>
           </button>
         </div>
@@ -459,7 +459,7 @@
         <div class="category-label">Matrix Algebra</div>
         <div class="cipher-list">
           <button class="cipher-btn" data-cipher="HILL">
-            <span>Hill Cipher</span>
+            <span>Advance Hill Cipher</span>
             <span class="cipher-tag">MOD 26</span>
           </button>
         </div>
@@ -469,11 +469,11 @@
         <div class="category-label">Transposition</div>
         <div class="cipher-list">
           <button class="cipher-btn" data-cipher="RAIL_FENCE">
-            <span>Rail Fence</span>
+            <span>Rail Fence Cipher</span>
             <span class="cipher-tag">ZIGZAG</span>
           </button>
           <button class="cipher-btn" data-cipher="DOUBLE_COLUMNAR">
-            <span>Double Columnar</span>
+            <span>Double Columnar Transposition</span>
             <span class="cipher-tag">2-PASS</span>
           </button>
         </div>
@@ -483,8 +483,8 @@
     <main>
       <div class="cipher-header">
         <div>
-          <h2 id="cipher-title">Caesar Cipher</h2>
-          <p id="cipher-desc">Shifts each letter by a fixed integer offset modulo 26. Preserves case and punctuation.</p>
+          <h2 id="cipher-title">ROT13</h2>
+          <p id="cipher-desc">Substitutes each letter with the letter 13 places after it in the alphabet. Self-inverse; requires no key.</p>
         </div>
         <button type="button" class="preset-btn" id="load-preset-btn">Load Demo Example</button>
       </div>
@@ -495,9 +495,9 @@
         <div class="field-group" id="primary-key-group">
           <label for="primary-key">
             <span id="primary-key-label">Shift Key</span>
-            <span class="field-hint" id="primary-key-hint">Integer (e.g., 3)</span>
+            <span class="field-hint" id="primary-key-hint">Fixed shift (13)</span>
           </label>
-          <input type="text" id="primary-key" placeholder="3" />
+          <input type="text" id="primary-key" placeholder="13 (Fixed)" disabled />
         </div>
 
         <div class="field-group" id="secondary-key-group" style="display: none;">
@@ -540,14 +540,14 @@
   <script>
     const CIPHER_META = {
       CAESAR: {
-        title: "Caesar Cipher",
-        desc: "Shifts each letter by a fixed integer offset modulo 26. Non-alphabetic characters pass through unchanged.",
-        needsKey: true,
-        keyLabel: "Numeric Shift",
-        keyHint: "Integer (e.g., 3)",
-        keyPlaceholder: "3",
+        title: "ROT13",
+        desc: "Substitutes each letter with the letter 13 places after it in the alphabet. Self-inverse; requires no key.",
+        needsKey: false,
+        keyLabel: "Shift Key",
+        keyHint: "Fixed shift (13)",
+        keyPlaceholder: "13 (Fixed)",
         hasSecondary: false,
-        demo: { key: "3", text: "Attack at Dawn! Meet at Sector 7." }
+        demo: { key: "13", text: "Attack at Dawn! Meet at Sector 7." }
       },
       VIGENERE: {
         title: "Vigenère Cipher",
@@ -560,7 +560,7 @@
         demo: { key: "LEMON", text: "Attack at Dawn!" }
       },
       PLAYFAIR: {
-        title: "Playfair Cipher",
+        title: "Standard Playfair",
         desc: "Digraph substitution on a 5×5 keyword square (I/J combined). Strips punctuation and pads duplicate pairs with X.",
         needsKey: true,
         keyLabel: "Keyword",
@@ -570,7 +570,7 @@
         demo: { key: "MONARCHY", text: "HIDE THE GOLD IN THE TREE STUMP" }
       },
       ATBASH: {
-        title: "Atbash Cipher",
+        title: "Standard Atbash Cipher",
         desc: "Monoalphabetic mirror substitution (A↔Z, B↔Y). Self-inverse; requires no key.",
         needsKey: false,
         keyLabel: "Key",
@@ -580,7 +580,7 @@
         demo: { key: "", text: "CipherVault Presentation 2026" }
       },
       HILL: {
-        title: "Hill Cipher",
+        title: "Advance Hill Cipher",
         desc: "Linear algebra block cipher multiplying letter vectors by an invertible 2×2 or 3×3 matrix modulo 26.",
         needsKey: true,
         keyLabel: "Invertible Key Matrix",
@@ -663,7 +663,7 @@
         cipher: selectedCipher,
         mode: mode,
         text: inputText.value,
-        key: primaryKeyInput.value,
+        key: selectedCipher === "CAESAR" ? "13" : primaryKeyInput.value,
         secondaryKey: secondaryKeyInput.value
       };
 
