@@ -7,20 +7,20 @@ import org.springframework.stereotype.Service;
 @Service
 public class CipherService {
 
-    private final CaesarCipher caesar;
+    private final Rot13 caesar;
     private final VigenereCipher vigenere;
     private final PlayfairCipher playfair;
     private final AtbashCipher atbash;
-    private final HillCipher hill;
+    private final AdvanceHillCipher hill;
     private final RailFenceCipher railFence;
     private final DoubleColumnarCipher doubleColumnar;
 
     public CipherService(
-            CaesarCipher caesar,
+            Rot13 caesar,
             VigenereCipher vigenere,
             PlayfairCipher playfair,
             AtbashCipher atbash,
-            HillCipher hill,
+            AdvanceHillCipher hill,
             RailFenceCipher railFence,
             DoubleColumnarCipher doubleColumnar) {
         this.caesar = caesar;
@@ -50,7 +50,7 @@ public class CipherService {
             case "CAESAR" -> caesar.process(req.text(), req.key(), encrypt);
             case "VIGENERE" -> vigenere.process(req.text(), req.key(), encrypt);
             case "PLAYFAIR" -> playfair.process(req.text(), req.key(), encrypt);
-            case "ATBASH" -> atbash.process(req.text());
+            case "ATBASH" -> atbash.process(req.text(), null, encrypt);
             case "HILL" -> hill.process(req.text(), req.key(), encrypt);
             case "RAIL_FENCE" -> railFence.process(req.text(), req.key(), encrypt);
             case "DOUBLE_COLUMNAR" -> doubleColumnar.process(req.text(), req.key(), req.secondaryKey(), encrypt);
