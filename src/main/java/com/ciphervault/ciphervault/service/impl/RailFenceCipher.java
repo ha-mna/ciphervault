@@ -1,70 +1,149 @@
 package com.ciphervault.ciphervault.service.impl;
 
 import org.springframework.stereotype.Component;
+import java.util.Arrays;
 
 @Component
 public class RailFenceCipher {
 
+    // Spring Boot calls this method from CipherService.java
     public String process(String text, String keyStr, boolean encrypt) {
-        int rails;
+        int key;
         try {
-            rails = Integer.parseInt(keyStr.trim());
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Rail Fence key must be an integer >= 2.");
+            key = Integer.parseInt(keyStr.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Key must be a valid integer greater than 0");
         }
-        if (rails < 2) {
-            throw new IllegalArgumentException("Rail Fence key must be at least 2.");
+
+        if (encrypt) {
+            return encryptRailFence(text, key);
+        } else {
+            return decryptRailFence(text, key);
         }
-        if (text.length() <= 1 || rails >= text.length()) {
+    }
+
+    private static void validateInput(String text, int key) {
+        if (text == null) {
+            throw new IllegalArgumentException("Text cannot be null");
+        }
+        if (key <= 0) {
+            throw new IllegalArgumentException("Key must be greater than 0");
+        }
+    }
+
+    public static String encryptRailFence(String text, int key) {
+        validateInput(text, key);
+
+        if (key == 1 || text.isEmpty()) {
             return text;
         }
 
-        return encrypt ? encrypt(text, rails) : decrypt(text, rails);
-    }
+        char[][] rail = new char[key][text.length()];
 
-    private String encrypt(String text, int rails) {
-        StringBuilder[] fence = new StringBuilder[rails];
-        for (int i = 0; i < rails; i++) fence[i] = new StringBuilder();
+        for (int i = 0; i < key; i++) {
+            Arrays.fill(rail[i], '\n');
+        }
 
-        int rail = 0, dir = 1;
-        for (char c : text.toCharArray()) {
-            fence[rail].append(c);
-            rail += dir;
-            if (rail == 0 || rail == rails - 1) dir = -dir;
+        boolean dirDown = false;
+        int row = 0, col = 0;
+
+        for (int i = 0; i < text.length(); i++) {
+            if (row == 0 || row == key - 1) {
+                dirDown = !dirDown;
+            }
+
+            rail[row][col++] = text.charAt(i);
+
+            if (dirDown) {
+                row++;
+            } else {
+                row--;
+            }
         }
 
         StringBuilder result = new StringBuilder();
-        for (StringBuilder sb : fence) result.append(sb);
+
+        for (int i = 0; i < key; i++) {
+            for (int j = 0; j < text.length(); j++) {
+                if (rail[i][j] != '\n') {
+                    result.append(rail[i][j]);
+                }
+            }
+        }
+
         return result.toString();
     }
 
-    private String decrypt(String cipher, int rails) {
-        int len = cipher.length();
-        int[] railCounts = new int[rails];
-        int rail = 0, dir = 1;
+    public static String decryptRailFence(String cipher, int key) {
+        validateInput(cipher, key);
 
-        for (int i = 0; i < len; i++) {
-            railCounts[rail]++;
-            rail += dir;
-            if (rail == 0 || rail == rails - 1) dir = -dir;
+        if (key == 1 || cipher.isEmpty()) {
+            return cipher;
         }
 
-        char[][] fence = new char[rails][];
-        int idx = 0;
-        for (int r = 0; r < rails; r++) {
-            fence[r] = cipher.substring(idx, idx + railCounts[r]).toCharArray();
-            idx += railCounts[r];
+        char[][] rail = new char[key][cipher.length()];
+
+        for (int i = 0; i < key; i++) {
+            Arrays.fill(rail[i], '\n');
         }
 
-        int[] pointers = new int[rails];
+        boolean dirDown = true;
+        int row = 0, col = 0;
+        final char marker = '\0';
+
+        for (int i = 0; i < cipher.length(); i++) {
+            if (row == 0) {
+                dirDown = true;
+            }
+
+            if (row == key - 1) {
+                dirDown = false;
+            }
+
+            rail[row][col++] = marker;
+
+            if (dirDown) {
+                row++;
+            } else {
+                row--;
+            }
+        }
+
+        int index = 0;
+
+        for (int i = 0; i < key; i++) {
+            for (int j = 0; j < cipher.length(); j++) {
+                if (rail[i][j] == marker && index < cipher.length()) {
+                    rail[i][j] = cipher.charAt(index++);
+                }
+            }
+        }
+
         StringBuilder result = new StringBuilder();
-        rail = 0;
-        dir = 1;
-        for (int i = 0; i < len; i++) {
-            result.append(fence[rail][pointers[rail]++]);
-            rail += dir;
-            if (rail == 0 || rail == rails - 1) dir = -dir;
+
+        row = 0;
+        col = 0;
+
+        for (int i = 0; i < cipher.length(); i++) {
+            if (row == 0) {
+                dirDown = true;
+            }
+
+            if (row == key - 1) {
+                dirDown = false;
+            }
+
+            if (rail[row][col] != marker) {
+                result.append(rail[row][col++]);
+            }
+
+            if (dirDown) {
+                row++;
+            } else {
+                row--;
+            }
         }
+
         return result.toString();
     }
 }

@@ -1,132 +1,304 @@
 package com.ciphervault.ciphervault.service.impl;
+
 import org.springframework.stereotype.Component;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 @Component
 public class AdvanceHillCipher {
 
-    public String process(String text, String keyStr, boolean encrypt) {
-        int[][] matrix = parseAndValidateMatrix(keyStr);
-        int n = matrix.length;
-
-        if (!encrypt) {
-            matrix = invertMatrixMod26(matrix);
-        }
-
-        String clean = text.toUpperCase().replaceAll("[^A-Z]", "");
-        if (clean.isEmpty()) return "";
-
-        // Pad with 'X' to match matrix dimension n
-        StringBuilder padded = new StringBuilder(clean);
-        while (padded.length() % n != 0) {
-            padded.append('X');
-        }
-
-        StringBuilder result = new StringBuilder();
-        for (int i = 0; i < padded.length(); i += n) {
-            int[] vec = new int[n];
-            for (int j = 0; j < n; j++) {
-                vec[j] = padded.charAt(i + j) - 'A';
-            }
-
-            for (int r = 0; r < n; r++) {
-                int sum = 0;
-                for (int c = 0; c < n; c++) {
-                    sum += matrix[r][c] * vec[c];
-                }
-                result.append((char) ('A' + mod26(sum)));
-            }
-        }
-        return result.toString();
-    }
-
-    private int[][] parseAndValidateMatrix(String keyStr) {
-        if (keyStr == null || keyStr.isBlank()) {
-            throw new IllegalArgumentException("Hill cipher key is required (4 numbers for 2x2 or 9 for 3x3).");
-        }
-        String[] parts = keyStr.trim().split("[,\\s]+");
-        int n;
-        if (parts.length == 4) n = 2;
-        else if (parts.length == 9) n = 3;
-        else {
-            throw new IllegalArgumentException("Hill matrix key must contain exactly 4 integers (2x2) or 9 integers (3x3).");
-        }
-
-        int[][] matrix = new int[n][n];
-        try {
-            for (int i = 0; i < parts.length; i++) {
-                matrix[i / n][i % n] = mod26(Integer.parseInt(parts[i]));
-            }
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Hill matrix key must contain only integers.");
-        }
-
-        int det = determinantMod26(matrix);
-        if (gcd(det, 26) != 1) {
-            throw new IllegalArgumentException(
-                "Invalid Hill key: Matrix is not invertible modulo 26 (det = " + det + ", shares factor with 26)."
-            );
-        }
-        return matrix;
-    }
-
-    private int determinantMod26(int[][] m) {
-        if (m.length == 2) {
-            return mod26(m[0][0] * m[1][1] - m[0][1] * m[1][0]);
-        }
-        int det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-                - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-        return mod26(det);
-    }
-
-    private int[][] invertMatrixMod26(int[][] m) {
-        int det = determinantMod26(m);
-        int detInv = modInverse(det, 26);
-        int n = m.length;
-        int[][] inv = new int[n][n];
-
-        if (n == 2) {
-            inv[0][0] = mod26(m[1][1] * detInv);
-            inv[0][1] = mod26(-m[0][1] * detInv);
-            inv[1][0] = mod26(-m[1][0] * detInv);
-            inv[1][1] = mod26(m[0][0] * detInv);
+    // Spring Boot calls this method from CipherService.java
+    public String process(String text, String key, boolean encrypt) {
+        if (encrypt) {
+            return encrypt(text, key);
         } else {
-            for (int r = 0; r < 3; r++) {
-                for (int c = 0; c < 3; c++) {
-                    int cofactor = getCofactor3x3(m, r, c);
-                    inv[c][r] = mod26(cofactor * detInv); // Transposed cofactor (adjugate) * detInv
+            return decrypt(text, key);
+        }
+    }
+
+    public static int[] pad(byte[] data) {
+        int l = data.length;
+        int padLen = 4 - (l % 4);
+        int[] result = new int[data.length + padLen];
+
+        for (int i = 0; i < data.length; i++) {         // byte to 0..255
+            result[i] = data[i] & 0xFF;
+        }
+        for (int i = data.length; i < result.length; i++) {         // filling the end with padLen
+            result[i] = padLen;
+        }
+        return result;
+    }
+
+    public static byte[] unpad(int[] data) {
+        int p = data[data.length - 1];
+        if (p < 1 || p > 4) {       // checking the range
+            throw new IllegalArgumentException("Wrong key or corrupted ciphertext");
+        }
+        for (int i = data.length - p; i < data.length; i++) {   // last p values must all equal p
+            if (data[i] != p) {
+                throw new IllegalArgumentException("Wrong key or corrupted ciphertext");
+            }
+        }
+        byte[] result = new byte[data.length - p];     // keep everything except the padding
+        for (int i = 0; i < data.length - p; i++) {
+            result[i] = (byte) data[i];
+        }
+        return result;
+    }
+
+    public static int[] processBlocks(int[] data, int[][] a) {
+        int[] output = new int[data.length];
+
+        for (int i = 0; i < data.length; i += 4) {          // 4 numbers at a time
+            int[] block = new int[4];
+            for (int j = 0; j < 4; j++) {
+                block[j] = data[i + j];                     // copy the block
+            }
+            int[] result = MatrixUtils.multiplyVector(a, block);   // A × block (mod 256)
+
+            for (int j = 0; j < 4; j++) {
+                output[i + j] = result[j];                  // copy result into output
+            }
+        }
+        return output;
+    }
+
+    public static String encrypt(String plaintext, String key) {
+        int[][] a = KeyGenerator.buildKey(key);
+        byte[] bytes = plaintext.getBytes(StandardCharsets.UTF_8);
+        int[] padded = pad(bytes);
+        int[] encrypted = processBlocks(padded, a);
+        byte[] out = new byte[encrypted.length];
+
+        for (int i = 0; i < encrypted.length; i++) {
+            out[i] = (byte) encrypted[i];
+        }
+
+        return Base64.getEncoder().encodeToString(out);                  // 7. Base64 text
+    }
+
+    public static String decrypt(String ciphertext, String key) {
+        int[][] a = KeyGenerator.buildKey(key);
+        byte[] bytes;
+
+        try {
+            bytes = Base64.getDecoder().decode(ciphertext);               // Base64 to bytes
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Ciphertext is not valid Base64");
+        }
+
+        if (bytes.length == 0 || bytes.length % 4 != 0) {
+            throw new IllegalArgumentException("Ciphertext length is invalid");
+        }
+
+        int[] data = new int[bytes.length];                               // bytes to 0..255
+        for (int i = 0; i < bytes.length; i++) {
+            data[i] = bytes[i] & 0xFF;
+        }
+
+        int[] decrypted = processBlocks(data, a);
+        byte[] original = unpad(decrypted);
+        return new String(original, StandardCharsets.UTF_8);
+    }
+}
+
+class KeyGenerator {
+    public static int[][] join(int[][] a11, int[][] a12, int[][] a21, int[][] a22) {
+        int n = a11.length;
+        int[][] result = new int[2 * n][2 * n];
+
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                result[i][j]         = a11[i][j];   // top-left
+                result[i][j + n]     = a12[i][j];   // top-right
+                result[i + n][j]     = a21[i][j];   // bottom-left
+                result[i + n][j + n] = a22[i][j];   // bottom-right
+            }
+        }
+        return result;
+    }
+
+    public static int[][] buildKey(String password) {
+        if (password == null || password.length() != 5) {
+            throw new IllegalArgumentException("INVALID PASSWORD, password must be 5 characters long");
+        }
+        byte[] ascii = password.getBytes(StandardCharsets.UTF_8);
+
+        for (int i = 0; i < ascii.length; i++) {        // for characters like é or €
+            if (ascii[i] < 0) {
+                throw new IllegalArgumentException("Password must contain only ASCII characters");
+            }
+        }
+        int k = ascii[4];
+        if (k % 2 == 0) {      // if k is even, make it odd
+            k = k + 1;
+        }
+        if (k == 1) {         // k is weak
+            k = 3;
+        }
+        int invK = MatrixUtils.modInverse(k);
+        int[][] a11 = new int[2][2];
+        int m = -1;
+        for (int i = 0; i < 2; i++) {         // conversion of 1D byte array to 2D A11 array
+            for (int j = 0; j < 2; j++) {
+                m++;
+                a11[i][j] = ascii[m];
+            }
+        }
+        int[][] id = MatrixUtils.identity(2);
+        int[][] a12 = MatrixUtils.scale(MatrixUtils.sub2D(id, a11), k);
+        int[][] a21 = MatrixUtils.scale(MatrixUtils.add2D(id, a11), invK);
+        int[][] a22 = MatrixUtils.scale(a11, -1);
+
+        int[][] a = KeyGenerator.join(a11, a12, a21, a22);
+
+        if (!MatrixUtils.isIdentity(MatrixUtils.multiply(a, a))) {
+            throw new IllegalArgumentException("Key is not involutory");
+        }
+        return a;
+    }
+}
+
+class MatrixUtils {
+    static int M = 256;
+
+    public static int mod(int a) {      // taking a mod
+        int num = ((a % M) + M) % M;
+        return num;
+    }
+
+    public static int modInverse(int k) {    // inverse of a key
+        if (k % 2 == 0) {
+            throw new IllegalArgumentException("Key cannot be a even number");
+        } else {
+            for (int i = 1; i <= 255; i = i + 2) {
+                int inverseK = k * i;
+                inverseK = MatrixUtils.mod(inverseK);
+                if (inverseK == 1) {
+                    return i;
                 }
             }
         }
-        return inv;
+        return -1;
     }
 
-    private int getCofactor3x3(int[][] m, int row, int col) {
-        int[] sub = new int[4];
-        int idx = 0;
-        for (int r = 0; r < 3; r++) {
-            if (r == row) continue;
-            for (int c = 0; c < 3; c++) {
-                if (c == col) continue;
-                sub[idx++] = m[r][c];
+    public static int[][] multiply(int[][] a, int[][] b) {      // multiply 2 matrices
+        int col_length = a[0].length;
+        int row_length = b.length;
+        int[][] result = new int[a.length][b[0].length];
+        if (col_length != row_length) {
+            throw new IllegalArgumentException("As order of both matrices is not valid for multipication, so multipication not possible.");
+        } else {
+            for (int i = 0; i < a.length; i++) {
+                for (int j = 0; j < b[0].length; j++) {
+                    for (int k = 0; k < a[0].length; k++) {
+                        result[i][j] += a[i][k] * b[k][j];
+                        result[i][j] = mod(result[i][j]);
+                    }
+                }
             }
         }
-        int minor = sub[0] * sub[3] - sub[1] * sub[2];
-        return ((row + col) % 2 == 0) ? minor : -minor;
+        return result;
     }
 
-    private int mod26(int x) {
-        return ((x % 26) + 26) % 26;
-    }
-
-    private int gcd(int a, int b) {
-        return b == 0 ? a : gcd(b, a % b);
-    }
-
-    private int modInverse(int a, int m) {
-        for (int x = 1; x < m; x++) {
-            if ((a * x) % m == 1) return x;
+    public static int[] multiplyVector(int[][] a, int[] v) {      // for encryption, C = A × P
+        int col_length = a[0].length;
+        int row_length = v.length;
+        int[] result = new int[row_length];
+        if (row_length != col_length) {
+            throw new IllegalArgumentException("As order of both matrices is not valid for multipication, so multipication not possible.");
+        } else {
+            for (int i = 0; i < a.length; i++) {
+                for (int j = 0; j < v.length; j++) {
+                    result[i] += a[i][j] * v[j];
+                }
+            }
         }
-        throw new IllegalArgumentException("Modular inverse does not exist.");
+        for (int i = 0; i < result.length; i++) {
+            result[i] = mod(result[i]);
+        }
+        return result;
+    }
+
+    public static int[][] add2D(int[][] a, int[][] b) {      // adding 2d matrices of same size
+        int[][] result = new int[a.length][b[0].length];
+        if (a.length != b.length || a[0].length != b[0].length) {
+            throw new IllegalArgumentException("As order of both matrices does not match so addition is not possoble");
+        } else {
+            for (int i = 0; i < a.length; i++) {
+                for (int j = 0; j < a[0].length; j++) {
+                    result[i][j] = a[i][j] + b[i][j];
+                    result[i][j] = mod(result[i][j]);
+                }
+            }
+        }
+        return result;
+    }
+
+    public static int[][] sub2D(int[][] a, int[][] b) {      // substracting 2d matrices of same size
+        int[][] result = new int[a.length][b[0].length];
+        if (a.length != b.length || a[0].length != b[0].length) {
+            throw new IllegalArgumentException("As order of both matrices does not match so addition is not possoble");
+        } else {
+            for (int i = 0; i < a.length; i++) {
+                for (int j = 0; j < a[0].length; j++) {
+                    result[i][j] = a[i][j] - b[i][j];
+                    result[i][j] = mod(result[i][j]);
+                }
+            }
+        }
+        return result;
+    }
+
+    public static int[][] scale(int[][] a, int s) {
+        int[][] result = new int[a.length][a[0].length];
+        for (int i = 0; i < a.length; i++) {
+            for (int j = 0; j < a[0].length; j++) {
+                result[i][j] = a[i][j] * s;
+                result[i][j] = mod(result[i][j]);
+            }
+        }
+        return result;
+    }
+
+    public static boolean isIdentity(int[][] a) {
+        if (a.length != a[0].length) {
+            return false;
+        } else {
+            boolean valid = false;
+            for (int i = 0; i < a.length; i++) {
+                for (int j = 0; j < a.length; j++) {
+                    valid = false;
+                    if (i == j) {
+                        if (a[i][j] == 1) {
+                            valid = true;
+                        }
+                    } else {
+                        if (a[i][j] == 0) {
+                            valid = true;
+                        }
+                    }
+                    if (valid == false) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+
+    public static int[][] identity(int n) {
+        int[][] result = new int[n][n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                if (i == j) {
+                    result[i][j] = 1;
+                } else {
+                    result[i][j] = 0;
+                }
+            }
+        }
+        return result;
     }
 }

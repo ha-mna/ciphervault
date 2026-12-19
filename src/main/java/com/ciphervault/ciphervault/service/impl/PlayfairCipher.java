@@ -1,96 +1,212 @@
 package com.ciphervault.ciphervault.service.impl;
 
 import org.springframework.stereotype.Component;
-import java.util.LinkedHashSet;
-import java.util.Set;
+import java.util.*;
 
 @Component
 public class PlayfairCipher {
 
+    // Spring Boot calls this method from CipherService.java
     public String process(String text, String key, boolean encrypt) {
-        if (key == null || key.isBlank() || !key.chars().allMatch(Character::isLetter)) {
-            throw new IllegalArgumentException("Playfair key must contain only alphabetic characters.");
+        if (clean(text).isEmpty()) {
+            throw new IllegalArgumentException(
+                encrypt ? "Plaintext must contain at least one letter." : "Ciphertext must contain letters."
+            );
         }
 
-        char[][] grid = buildGrid(key);
-        String prepared = prepareText(text, encrypt);
+        PlayfairEngine pf = new PlayfairEngine(key == null ? "" : key);
+        pf.generateCipherKey();
+
+        if (encrypt) {
+            pf.plainText = text;
+            pf.formatPlainText();
+            return pf.encryptMessage();
+        } else {
+            return pf.decryptMessage(text);
+        }
+    }
+
+    private String clean(String text) {
+        throw new UnsupportedOperationException("Unimplemented method 'clean'");
+    }
+}
+
+class PlayfairEngine {
+
+    String key;
+    String plainText;
+    char[][] matrix = new char[5][5];
+
+    static final String ALPHABET = "ABCDEFGHIKLMNOPQRSTUVWXYZ";
+
+    PlayfairEngine(String key) {
+        this.key = key;
+    }
+
+    // Common Cleaning Method
+    static String clean(String s) {
+        if (s == null) return "";
+        return s.replaceAll("[^a-zA-Z]", "")
+                .toUpperCase()
+                .replace('J', 'I');
+    }
+
+    // Clean Playfair Key
+    String cleanPlayFairKey() {
+        String cleanedKey = clean(key);
+        LinkedHashSet<Character> uniqueChars = new LinkedHashSet<>();
+
+        for (char ch : cleanedKey.toCharArray()) {
+            uniqueChars.add(ch);
+        }
+
         StringBuilder result = new StringBuilder();
-        int dir = encrypt ? 1 : 4; // +1 mod 5 for encrypt, -1 (+4) mod 5 for decrypt
-
-        for (int i = 0; i < prepared.length(); i += 2) {
-            char a = prepared.charAt(i);
-            char b = prepared.charAt(i + 1);
-            int[] posA = findPos(grid, a);
-            int[] posB = findPos(grid, b);
-
-            if (posA[0] == posB[0]) { // Same row
-                result.append(grid[posA[0]][(posA[1] + dir) % 5]);
-                result.append(grid[posB[0]][(posB[1] + dir) % 5]);
-            } else if (posA[1] == posB[1]) { // Same column
-                result.append(grid[(posA[0] + dir) % 5][posA[1]]);
-                result.append(grid[(posB[0] + dir) % 5][posB[1]]);
-            } else { // Rectangle
-                result.append(grid[posA[0]][posB[1]]);
-                result.append(grid[posB[0]][posA[1]]);
-            }
+        for (char ch : uniqueChars) {
+            result.append(ch);
         }
+
         return result.toString();
     }
 
-    private char[][] buildGrid(String key) {
-        Set<Character> used = new LinkedHashSet<>();
-        String combined = (key + "ABCDEFGHIKLMNOPQRSTUVWXYZ").toUpperCase().replace('J', 'I');
-        for (char c : combined.toCharArray()) {
-            if (c >= 'A' && c <= 'Z') {
-                used.add(c);
+    // Generate 5x5 Cipher Matrix
+    void generateCipherKey() {
+        String cleanedKey = cleanPlayFairKey();
+        StringBuilder cipherKey = new StringBuilder(cleanedKey);
+
+        for (char ch : ALPHABET.toCharArray()) {
+            if (cipherKey.indexOf(String.valueOf(ch)) == -1) {
+                cipherKey.append(ch);
             }
         }
-        char[][] grid = new char[5][5];
-        int idx = 0;
-        for (char c : used) {
-            grid[idx / 5][idx % 5] = c;
-            idx++;
+
+        int index = 0;
+        for (int row = 0; row < 5; row++) {
+            for (int col = 0; col < 5; col++) {
+                matrix[row][col] = cipherKey.charAt(index);
+                index++;
+            }
         }
-        return grid;
     }
 
-    private String prepareText(String text, boolean encrypt) {
-        String clean = text.toUpperCase().replaceAll("[^A-Z]", "").replace('J', 'I');
-        if (!encrypt) {
-            if (clean.length() % 2 != 0) {
-                throw new IllegalArgumentException("Playfair ciphertext must have an even number of letters.");
-            }
-            return clean;
-        }
+    // Get Filler Character
+    char getFiller(char ch) {
+        return ch == 'Z' ? 'X' : 'Z';
+    }
 
-        StringBuilder sb = new StringBuilder();
+    // Format Plain Text into Digraphs
+    void formatPlainText() {
+        String cleanedText = clean(plainText);
+        StringBuilder formattedText = new StringBuilder();
+
         int i = 0;
-        while (i < clean.length()) {
-            char first = clean.charAt(i);
-            sb.append(first);
-            if (i + 1 < clean.length()) {
-                char second = clean.charAt(i + 1);
+        while (i < cleanedText.length()) {
+            char first = cleanedText.charAt(i);
+
+            if (i + 1 < cleanedText.length()) {
+                char second = cleanedText.charAt(i + 1);
+
                 if (first == second) {
-                    sb.append(first == 'X' ? 'Q' : 'X');
+                    formattedText.append(first);
+                    formattedText.append(getFiller(first));
                     i++;
                 } else {
-                    sb.append(second);
+                    formattedText.append(first);
+                    formattedText.append(second);
                     i += 2;
                 }
             } else {
-                sb.append(first == 'X' ? 'Q' : 'X');
+                formattedText.append(first);
+                formattedText.append(getFiller(first));
                 i++;
             }
         }
-        return sb.toString();
+
+        plainText = formattedText.toString();
     }
 
-    private int[] findPos(char[][] grid, char target) {
-        for (int r = 0; r < 5; r++) {
-            for (int c = 0; c < 5; c++) {
-                if (grid[r][c] == target) return new int[]{r, c};
+    // Form Pairs
+    ArrayList<String> formPairs() {
+        ArrayList<String> pairs = new ArrayList<>();
+
+        for (int i = 0; i < plainText.length(); i += 2) {
+            pairs.add(plainText.substring(i, i + 2));
+        }
+
+        return pairs;
+    }
+
+    // Find Character Position
+    int[] getCharPos(char ch) {
+        int[] position = {0, 0};
+
+        if (ch == 'J') {
+            ch = 'I';
+        }
+
+        for (int row = 0; row < 5; row++) {
+            for (int col = 0; col < 5; col++) {
+                if (matrix[row][col] == ch) {
+                    position[0] = row;
+                    position[1] = col;
+                    return position;
+                }
             }
         }
-        throw new IllegalStateException("Character not found in Playfair grid: " + target);
+
+        return position;
+    }
+
+    // Common Process Method
+    String process(String text, int shift) {
+        StringBuilder result = new StringBuilder();
+
+        for (int i = 0; i < text.length(); i += 2) {
+            char first = text.charAt(i);
+            char second = text.charAt(i + 1);
+
+            int[] pos1 = getCharPos(first);
+            int[] pos2 = getCharPos(second);
+
+            int row1 = pos1[0];
+            int col1 = pos1[1];
+            int row2 = pos2[0];
+            int col2 = pos2[1];
+
+            // Same Row
+            if (row1 == row2) {
+                result.append(matrix[row1][(col1 + shift) % 5]);
+                result.append(matrix[row2][(col2 + shift) % 5]);
+            }
+            // Same Column
+            else if (col1 == col2) {
+                result.append(matrix[(row1 + shift) % 5][col1]);
+                result.append(matrix[(row2 + shift) % 5][col2]);
+            }
+            // Rectangle Rule
+            else {
+                result.append(matrix[row1][col2]);
+                result.append(matrix[row2][col1]);
+            }
+        }
+
+        return result.toString();
+    }
+
+    // Encrypt Message
+    String encryptMessage() {
+        return process(plainText, 1);
+    }
+
+    // Decrypt Message
+    String decryptMessage(String cipherText) {
+        cipherText = clean(cipherText);
+
+        if (cipherText.length() % 2 != 0) {
+            throw new IllegalArgumentException(
+                "Ciphertext must have an even number of characters."
+            );
+        }
+
+        return process(cipherText, 4);
     }
 }
